@@ -1,0 +1,1484 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบจัดการคะแนนเก็บนักเรียน | Supabase Gradebook</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS Client v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Google Fonts: Prompt & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom Scrollbar for smooth table scrolling */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Hide number input arrows for cleaner gradebook cells */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+        <!-- Logo & Title -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">ระบบคะแนนเก็บนักเรียน</h1>
+            <p class="text-xs text-slate-500">จัดการ แก้ไข และซิงก์ข้อมูลออนไลน์ด้วย Supabase</p>
+          </div>
+        </div>
+
+        <!-- Connection Status & Actions -->
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <!-- Sync Status Badge -->
+          <div id="syncStatusBadge" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+            <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="syncText">โหมดทดลอง (Local)</span>
+          </div>
+
+          <!-- Supabase Config Button -->
+          <button onclick="openSupabaseModal()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+            </svg>
+            <span>ตั้งค่า Supabase</span>
+          </button>
+
+          <!-- Import from Google Sheets Button -->
+          <button onclick="openImportModal()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 shadow-sm transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            <span class="hidden md:inline">นำเข้าจาก Google Sheets</span>
+            <span class="md:hidden">นำเข้า</span>
+          </button>
+
+          <!-- Export CSV Button -->
+          <button onclick="exportToCSV()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium bg-white text-slate-700 hover:bg-slate-50 border border-slate-200 shadow-sm transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span class="hidden md:inline">ส่งออก Excel/CSV</span>
+            <span class="md:hidden">ส่งออก</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Connection Banner (Shown when using Local Demo Mode) -->
+    <div id="demoBanner" class="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div class="flex items-start gap-3">
+        <div class="p-2 bg-amber-100 rounded-xl text-amber-700 shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <h3 class="text-sm font-semibold text-amber-900">กำลังใช้งานโหมดจำลองในเครื่อง (ยังไม่ได้เชื่อมต่อ Supabase)</h3>
+          <p class="text-xs text-amber-700 mt-0.5">ข้อมูลที่แก้ไขจะถูกเก็บในเบราว์เซอร์ชั่วคราว กดปุ่ม <b>"ตั้งค่า Supabase"</b> เพื่อเชื่อมต่อฐานข้อมูลจริงและเข้าแก้ไขได้จากทุกอุปกรณ์ตลอดเวลา</p>
+        </div>
+      </div>
+      <button onclick="openSupabaseModal()" class="shrink-0 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium rounded-xl transition shadow-sm">
+        เชื่อมต่อ Supabase ทันที
+      </button>
+    </div>
+
+    <!-- Summary Stats Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">นักเรียนทั้งหมด (ห้องนี้)</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="statTotalStudents" class="text-2xl font-bold text-slate-900">0</span>
+          <span class="text-xs text-slate-400">คน</span>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">คะแนนเต็มรวม</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="statMaxScore" class="text-2xl font-bold text-indigo-600">0</span>
+          <span class="text-xs text-slate-400">คะแนน</span>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">คะแนนเฉลี่ยของห้อง</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="statAvgScore" class="text-2xl font-bold text-emerald-600">0.0</span>
+          <span id="statAvgPercent" class="text-xs font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">0%</span>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">ผ่านเกณฑ์ (≥ 50%)</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="statPassCount" class="text-2xl font-bold text-slate-900">0</span>
+          <span id="statFailCount" class="text-xs font-medium text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">ไม่ผ่าน 0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Classroom Tabs & Action Toolbar -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <!-- Classroom Selector -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider mr-1">ห้องเรียน/วิชา:</span>
+          <div id="classroomTabs" class="flex items-center gap-1.5 flex-wrap">
+            <!-- Rendered dynamically -->
+          </div>
+          <button onclick="openAddClassroomModal()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition">
+            <span>+ เพิ่มห้องเรียน</span>
+          </button>
+        </div>
+
+        <!-- Search & Primary Actions -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative flex-1 sm:flex-none">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="searchInput" type="text" oninput="renderTable()" placeholder="ค้นหาชื่อ, รหัส, เลขที่..." class="w-full sm:w-56 pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" />
+          </div>
+
+          <button onclick="openStudentModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+            </svg>
+            <span>เพิ่มนักเรียน</span>
+          </button>
+
+          <button onclick="openColumnModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white shadow-sm transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>เพิ่มช่องคะแนน</span>
+          </button>
+
+          <button onclick="loadData()" title="รีเฟรชข้อมูลจากฐานข้อมูล" class="p-2 rounded-xl text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
+            <svg id="refreshIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Gradebook Table Container -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left border-collapse">
+          <thead id="tableHead" class="bg-slate-100 text-slate-600 text-xs uppercase font-semibold border-b border-slate-200">
+            <!-- Rendered dynamically -->
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100 text-sm bg-white">
+            <!-- Rendered dynamically -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Helper Footer -->
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-slate-500 pt-1">
+        <p>💡 <b>เคล็ดลับ:</b> คลิกที่ช่องตัวเลขเพื่อกรอกหรือแก้ไขคะแนนได้ทันที ระบบจะบันทึกอัตโนมัติ (Auto-Save) และคำนวณเกรดให้เรียลไทม์</p>
+        <p id="lastSavedText" class="text-slate-400">พร้อมใช้งาน</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- 1. Supabase Configuration Modal -->
+  <div id="supabaseModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-6 my-8 space-y-5 border border-slate-200">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">เชื่อมต่อฐานข้อมูล Supabase</h2>
+            <p class="text-xs text-slate-500">เก็บข้อมูลบน Cloud Database เข้าถึงและแก้ไขได้ตลอดเวลา</p>
+          </div>
+        </div>
+        <button onclick="closeModal('supabaseModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+      </div>
+
+      <!-- Step 1: SQL Setup -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="text-sm font-semibold text-slate-800">ขั้นตอนที่ 1: สร้างตารางใน Supabase (SQL Editor)</label>
+          <button onclick="copySQLScript()" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">
+            📋 คัดลอกโค้ด SQL
+          </button>
+        </div>
+        <p class="text-xs text-slate-500">ไปที่โปรเจกต์ Supabase ของคุณ → เมนู <b>SQL Editor</b> → วางโค้ดด้านล่างแล้วกด <b>Run</b> (ทำแค่ครั้งแรกครั้งเดียว)</p>
+        <pre id="sqlCodeBlock" class="bg-slate-900 text-emerald-300 text-xs p-3.5 rounded-xl overflow-x-auto leading-relaxed font-mono select-all">-- 1. ตารางเก็บหัวข้อ/ช่องคะแนนเก็บ
+CREATE TABLE IF NOT EXISTS score_columns (
+  id TEXT PRIMARY KEY,
+  classroom TEXT NOT NULL DEFAULT 'ม.1/1',
+  title TEXT NOT NULL,
+  max_score NUMERIC NOT NULL DEFAULT 10,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. ตารางเก็บรายชื่อนักเรียนและคะแนน (JSONB)
+CREATE TABLE IF NOT EXISTS students (
+  id TEXT PRIMARY KEY,
+  classroom TEXT NOT NULL DEFAULT 'ม.1/1',
+  student_no INTEGER NOT NULL DEFAULT 1,
+  student_code TEXT DEFAULT '',
+  full_name TEXT NOT NULL,
+  scores JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 3. เปิดสิทธิ์เข้าถึงข้อมูล (RLS Policies)
+ALTER TABLE score_columns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE students ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow all access to score_columns" ON score_columns;
+CREATE POLICY "Allow all access to score_columns" ON score_columns FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow all access to students" ON students;
+CREATE POLICY "Allow all access to students" ON students FOR ALL USING (true) WITH CHECK (true);</pre>
+      </div>
+
+      <!-- Step 2: Credentials -->
+      <div class="space-y-3 pt-2 border-t border-slate-100">
+        <label class="text-sm font-semibold text-slate-800 block">ขั้นตอนที่ 2: กรอก Project URL และ Anon Key</label>
+        <p class="text-xs text-slate-500">ดูได้จากเมนู <b>Project Settings → API</b> ในหน้าแดชบอร์ด Supabase</p>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Supabase Project URL</label>
+          <input id="sbUrlInput" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Supabase Anon / Publishable Key</label>
+          <input id="sbKeyInput" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+        <button onclick="disconnectSupabase()" class="px-3.5 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition">
+          ยกเลิกการเชื่อมต่อ (กลับไปโหมดจำลอง)
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="closeModal('supabaseModal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ปิด</button>
+          <button onclick="saveSupabaseConfig()" class="px-5 py-2 rounded-xl text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            บันทึกและเชื่อมต่อ
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Add/Edit Student Modal -->
+  <div id="studentModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-200">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 id="studentModalTitle" class="text-lg font-bold text-slate-900">เพิ่มนักเรียนใหม่</h2>
+        <button onclick="closeModal('studentModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+      </div>
+      <input type="hidden" id="editStudentId" />
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">เลขที่ *</label>
+            <input id="studentNoInput" type="number" min="1" placeholder="1" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">รหัสนักเรียน</label>
+            <input id="studentCodeInput" type="text" placeholder="67001" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อ - นามสกุล *</label>
+          <input id="studentNameInput" type="text" placeholder="ด.ช. สมชาย ใจดี" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button onclick="closeModal('studentModal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ยกเลิก</button>
+        <button onclick="saveStudent()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Add/Edit Score Column Modal -->
+  <div id="columnModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-200">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 id="columnModalTitle" class="text-lg font-bold text-slate-900">เพิ่มช่องคะแนนเก็บ</h2>
+        <button onclick="closeModal('columnModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+      </div>
+      <input type="hidden" id="editColumnId" />
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อช่องคะแนน *</label>
+          <input id="columnTitleInput" type="text" placeholder="เช่น ใบงานที่ 1, สอบกลางภาค, จิตพิสัย" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">คะแนนเต็ม *</label>
+          <input id="columnMaxInput" type="number" min="1" step="0.5" value="10" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500" />
+        </div>
+      </div>
+      <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+        <button id="deleteColBtn" onclick="confirmDeleteColumn()" class="hidden px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition">ลบช่องนี้</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button onclick="closeModal('columnModal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ยกเลิก</button>
+          <button onclick="saveColumn()" class="px-5 py-2 rounded-xl text-sm font-medium bg-violet-600 hover:bg-violet-700 text-white shadow-sm transition">บันทึก</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Add Classroom Modal -->
+  <div id="classroomModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4 border border-slate-200">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 class="text-lg font-bold text-slate-900">เพิ่มห้องเรียน / รายวิชา</h2>
+        <button onclick="closeModal('classroomModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อห้องเรียนหรือรายวิชา *</label>
+        <input id="newClassroomInput" type="text" placeholder="เช่น ม.2/1, คณิตศาสตร์ ม.3/2" class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button onclick="closeModal('classroomModal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ยกเลิก</button>
+        <button onclick="addClassroom()" class="px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">สร้างห้อง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Import from Google Sheets / CSV Modal -->
+  <div id="importModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-6 my-8 space-y-4 border border-slate-200">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">นำเข้าข้อมูลจาก Google Sheets</h2>
+          <p class="text-xs text-slate-500">ก๊อปปี้ตารางจาก Google Sheets มาวาง หรืออัปโหลดไฟล์ .CSV เพื่อนำเข้าสู่ห้อง <b id="importTargetRoom" class="text-indigo-600"></b></p>
+        </div>
+        <button onclick="closeModal('importModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">✕</button>
+      </div>
+
+      <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl p-3 text-xs text-indigo-900 space-y-1">
+        <p class="font-semibold">วิธีนำเข้าที่ง่ายที่สุด (Copy & Paste):</p>
+        <p>1. เปิด Google Sheets ของคุณ → ลากคลุมตั้งแต่แถวหัวตาราง (เลขที่, รหัสนักเรียน, ชื่อ-นามสกุล, ช่องคะแนนต่างๆ...) ลงมาจนครบนักเรียน</p>
+        <p>2. กด <b>Ctrl+C</b> (หรือ Cmd+C) แล้วนำมาวาง <b>Ctrl+V</b> ในช่องด้านล่างนี้ได้เลย!</p>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-xs font-medium text-slate-700">วางข้อมูลจาก Google Sheets / Excel หรือเลือกไฟล์ CSV</label>
+          <label class="cursor-pointer text-xs font-medium text-indigo-600 hover:text-indigo-700">
+            <span>📁 เลือกไฟล์ .CSV</span>
+            <input type="file" accept=".csv,.tsv,.txt" onchange="handleCSVFileUpload(event)" class="hidden" />
+          </label>
+        </div>
+        <textarea id="importTextarea" rows="7" placeholder="เลขที่	รหัสนักเรียน	ชื่อ-นามสกุล	งานที่ 1	งานที่ 2	สอบกลางภาค&#10;1	67001	ด.ช. กิตติ รักเรียน	9	10	18&#10;2	67002	ด.ญ. มานี มีใจ	10	8	19" class="w-full p-3 text-xs font-mono border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="importReplaceCheckbox" type="checkbox" class="rounded text-indigo-600 focus:ring-indigo-500" />
+        <label for="importReplaceCheckbox" class="text-xs text-slate-600">ล้างข้อมูลเดิมในห้องนี้ก่อนนำเข้าใหม่ (ถ้าไม่ติ๊ก จะเพิ่มต่อท้าย)</label>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button onclick="closeModal('importModal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ยกเลิก</button>
+        <button onclick="processImportData()" class="px-5 py-2 rounded-xl text-sm font-medium bg-green-600 hover:bg-green-700 text-white shadow-sm transition">
+          นำเข้าข้อมูลทันที
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Custom Confirmation Modal (No browser confirm()) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4 border border-slate-200">
+      <h3 id="confirmTitle" class="text-base font-bold text-slate-900">ยืนยันการทำรายการ</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600">คุณต้องการดำเนินการต่อหรือไม่?</p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('confirmModal')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ยกเลิก</button>
+        <button id="confirmOkBtn" class="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">ยืนยันลบ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION LOGIC ==================== -->
+  <script>
+    // =========================================================================
+    // 1. CONFIGURATION & GLOBAL STATE
+    // =========================================================================
+    // หากคุณต้องการฝังค่า Supabase ไว้ถาวรในไฟล์นี้เลย สามารถใส่ค่าตรงนี้ได้ครับ
+    const DEFAULT_SUPABASE_URL = '';
+    const DEFAULT_SUPABASE_ANON_KEY = '';
+
+    const STORAGE_KEYS = {
+      SB_URL: 'gradebook_sb_url',
+      SB_KEY: 'gradebook_sb_key',
+      LOCAL_COLS: 'gradebook_local_columns',
+      LOCAL_STUDENTS: 'gradebook_local_students',
+      LOCAL_ROOMS: 'gradebook_local_rooms'
+    };
+
+    let supabaseClient = null;
+    let isSupabaseConnected = false;
+
+    let classrooms = ['ม.1/1'];
+    let currentClassroom = 'ม.1/1';
+    let allColumns = [];
+    let allStudents = [];
+    let pendingConfirmCallback = null;
+
+    // =========================================================================
+    // 2. INITIALIZATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      initSupabaseFromStorage();
+      await loadData();
+    });
+
+    function initSupabaseFromStorage() {
+      const url = localStorage.getItem(STORAGE_KEYS.SB_URL) || DEFAULT_SUPABASE_URL;
+      const key = localStorage.getItem(STORAGE_KEYS.SB_KEY) || DEFAULT_SUPABASE_ANON_KEY;
+
+      if (url && key && window.supabase) {
+        try {
+          supabaseClient = window.supabase.createClient(url, key);
+          isSupabaseConnected = true;
+          updateConnectionUI(true);
+        } catch (err) {
+          console.error('Supabase init error:', err);
+          isSupabaseConnected = false;
+          updateConnectionUI(false);
+        }
+      } else {
+        isSupabaseConnected = false;
+        updateConnectionUI(false);
+      }
+    }
+
+    function updateConnectionUI(connected) {
+      const demoBanner = document.getElementById('demoBanner');
+      const syncDot = document.getElementById('syncDot');
+      const syncText = document.getElementById('syncText');
+      const badge = document.getElementById('syncStatusBadge');
+
+      if (connected) {
+        demoBanner.classList.add('hidden');
+        syncDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        syncText.textContent = 'เชื่อมต่อ Supabase แล้ว';
+        badge.className = 'hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
+      } else {
+        demoBanner.classList.remove('hidden');
+        syncDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        syncText.textContent = 'โหมดทดลอง (Local)';
+        badge.className = 'hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200';
+      }
+    }
+
+    // =========================================================================
+    // 3. DATA LAYER (SUPABASE + LOCALSTORAGE FALLBACK)
+    // =========================================================================
+    function generateId(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    }
+
+    function getSeedData() {
+      const col1 = 'col_work1', col2 = 'col_work2', col3 = 'col_quiz', col4 = 'col_mid', col5 = 'col_final';
+      return {
+        columns: [
+          { id: col1, classroom: 'ม.1/1', title: 'ใบงานที่ 1', max_score: 10, sort_order: 1 },
+          { id: col2, classroom: 'ม.1/1', title: 'ใบงานที่ 2', max_score: 10, sort_order: 2 },
+          { id: col3, classroom: 'ม.1/1', title: 'สอบย่อย', max_score: 20, sort_order: 3 },
+          { id: col4, classroom: 'ม.1/1', title: 'สอบกลางภาค', max_score: 30, sort_order: 4 },
+          { id: col5, classroom: 'ม.1/1', title: 'สอบปลายภาค', max_score: 30, sort_order: 5 },
+        ],
+        students: [
+          { id: 'stu_1', classroom: 'ม.1/1', student_no: 1, student_code: '67001', full_name: 'ด.ช. กิตติพงษ์ รักเรียน', scores: { [col1]: 9, [col2]: 10, [col3]: 18, [col4]: 26, [col5]: 25 } },
+          { id: 'stu_2', classroom: 'ม.1/1', student_no: 2, student_code: '67002', full_name: 'ด.ญ. ชนิสรา สดใส', scores: { [col1]: 10, [col2]: 9, [col3]: 19, [col4]: 28, [col5]: 27 } },
+          { id: 'stu_3', classroom: 'ม.1/1', student_no: 3, student_code: '67003', full_name: 'ด.ช. ธนกร มุ่งมั่น', scores: { [col1]: 7, [col2]: 8, [col3]: 14, [col4]: 20, [col5]: 22 } },
+          { id: 'stu_4', classroom: 'ม.1/1', student_no: 4, student_code: '67004', full_name: 'ด.ญ. ปนัดดา ตั้งใจ', scores: { [col1]: 8, [col2]: 7, [col3]: 15, [col4]: 19, [col5]: 21 } },
+          { id: 'stu_5', classroom: 'ม.1/1', student_no: 5, student_code: '67005', full_name: 'ด.ช. วรพล สุขสันต์', scores: { [col1]: 5, [col2]: 6, [col3]: 9, [col4]: 12, [col5]: 14 } },
+        ]
+      };
+    }
+
+    async function loadData() {
+      const refreshIcon = document.getElementById('refreshIcon');
+      refreshIcon?.classList.add('animate-spin');
+
+      try {
+        if (isSupabaseConnected && supabaseClient) {
+          const [colRes, stuRes] = await Promise.all([
+            supabaseClient.from('score_columns').select('*').order('sort_order', { ascending: true }),
+            supabaseClient.from('students').select('*').order('student_no', { ascending: true })
+          ]);
+
+          if (colRes.error) throw colRes.error;
+          if (stuRes.error) throw stuRes.error;
+
+          allColumns = colRes.data || [];
+          allStudents = (stuRes.data || []).map(s => ({ ...s, scores: s.scores || {} }));
+          setLastSavedText('ซิงก์ข้อมูลจาก Supabase ล่าสุดเมื่อ ' + new Date().toLocaleTimeString('th-TH'));
+        } else {
+          // LocalStorage fallback
+          const savedCols = localStorage.getItem(STORAGE_KEYS.LOCAL_COLS);
+          const savedStus = localStorage.getItem(STORAGE_KEYS.LOCAL_STUDENTS);
+          if (!savedCols && !savedStus) {
+            const seed = getSeedData();
+            allColumns = seed.columns;
+            allStudents = seed.students;
+            saveLocalState();
+          } else {
+            allColumns = JSON.parse(savedCols || '[]');
+            allStudents = JSON.parse(savedStus || '[]');
+          }
+          setLastSavedText('โหลดข้อมูลจำลองสำเร็จ');
+        }
+
+        // Rebuild classroom list from existing data + saved rooms
+        const roomSet = new Set(JSON.parse(localStorage.getItem(STORAGE_KEYS.LOCAL_ROOMS) || '["ม.1/1"]'));
+        allColumns.forEach(c => c.classroom && roomSet.add(c.classroom));
+        allStudents.forEach(s => s.classroom && roomSet.add(s.classroom));
+        classrooms = Array.from(roomSet);
+        if (!classrooms.includes(currentClassroom)) {
+          currentClassroom = classrooms[0] || 'ม.1/1';
+        }
+
+        renderClassrooms();
+        renderTable();
+      } catch (err) {
+        console.error('Load data error:', err);
+        showToast('ไม่สามารถโหลดข้อมูลจาก Supabase ได้: ' + (err.message || 'ตรวจสอบ URL/Key และตาราง SQL'), 'error');
+      } finally {
+        refreshIcon?.classList.remove('animate-spin');
+      }
+    }
+
+    function saveLocalState() {
+      localStorage.setItem(STORAGE_KEYS.LOCAL_COLS, JSON.stringify(allColumns));
+      localStorage.setItem(STORAGE_KEYS.LOCAL_STUDENTS, JSON.stringify(allStudents));
+      localStorage.setItem(STORAGE_KEYS.LOCAL_ROOMS, JSON.stringify(classrooms));
+    }
+
+    // =========================================================================
+    // 4. GRADE CALCULATION & RENDERING
+    // =========================================================================
+    function calculateThaiGrade(percent) {
+      if (percent >= 80) return { grade: '4', color: 'bg-emerald-100 text-emerald-800' };
+      if (percent >= 75) return { grade: '3.5', color: 'bg-emerald-50 text-emerald-700' };
+      if (percent >= 70) return { grade: '3', color: 'bg-teal-50 text-teal-700' };
+      if (percent >= 65) return { grade: '2.5', color: 'bg-sky-50 text-sky-700' };
+      if (percent >= 60) return { grade: '2', color: 'bg-indigo-50 text-indigo-700' };
+      if (percent >= 55) return { grade: '1.5', color: 'bg-amber-50 text-amber-700' };
+      if (percent >= 50) return { grade: '1', color: 'bg-orange-50 text-orange-700' };
+      return { grade: '0', color: 'bg-rose-100 text-rose-700' };
+    }
+
+    function renderClassrooms() {
+      const container = document.getElementById('classroomTabs');
+      container.innerHTML = classrooms.map(room => {
+        const active = room === currentClassroom;
+        return `
+          <button onclick="switchClassroom('${escapeHtml(room)}')"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+              active
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }">
+            ${escapeHtml(room)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function switchClassroom(room) {
+      currentClassroom = room;
+      renderClassrooms();
+      renderTable();
+    }
+
+    function renderTable() {
+      const roomCols = allColumns
+        .filter(c => c.classroom === currentClassroom)
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+
+      const searchTerm = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+      const roomStudents = allStudents
+        .filter(s => s.classroom === currentClassroom)
+        .sort((a, b) => (a.student_no || 0) - (b.student_no || 0));
+
+      const filteredStudents = roomStudents.filter(s => {
+        if (!searchTerm) return true;
+        return (
+          String(s.student_no).includes(searchTerm) ||
+          (s.student_code || '').toLowerCase().includes(searchTerm) ||
+          (s.full_name || '').toLowerCase().includes(searchTerm)
+        );
+      });
+
+      const totalMaxScore = roomCols.reduce((sum, c) => sum + Number(c.max_score || 0), 0);
+
+      // Render Table Header
+      const thead = document.getElementById('tableHead');
+      thead.innerHTML = `
+        <tr>
+          <th class="py-3 px-3 text-center w-14 sticky left-0 bg-slate-100 z-10">เลขที่</th>
+          <th class="py-3 px-3 w-24">รหัส</th>
+          <th class="py-3 px-4 min-w-[180px]">ชื่อ - นามสกุล</th>
+          ${roomCols.map(col => `
+            <th class="py-2.5 px-2 text-center min-w-[96px] group">
+              <button onclick="openColumnModal('${col.id}')" title="คลิกเพื่อแก้ไขหรือลบช่องคะแนนนี้" class="w-full flex flex-col items-center justify-center rounded-lg py-1 px-1.5 hover:bg-slate-200/70 transition">
+                <span class="text-slate-800 font-semibold normal-case text-xs truncate max-w-[110px]">${escapeHtml(col.title)}</span>
+                <span class="text-[11px] font-medium text-indigo-600">เต็ม ${col.max_score}</span>
+              </button>
+            </th>
+          `).join('')}
+          <th class="py-3 px-3 text-center bg-indigo-50/70 text-indigo-900 min-w-[85px]">รวม (${totalMaxScore})</th>
+          <th class="py-3 px-3 text-center bg-indigo-50/70 text-indigo-900 w-20">ร้อยละ</th>
+          <th class="py-3 px-3 text-center bg-indigo-50/70 text-indigo-900 w-16">เกรด</th>
+          <th class="py-3 px-3 text-center w-20">จัดการ</th>
+        </tr>
+      `;
+
+      // Render Table Body
+      const tbody = document.getElementById('tableBody');
+      if (filteredStudents.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="${roomCols.length + 7}" class="py-12 text-center text-slate-400">
+              <p class="text-sm font-medium text-slate-500">ยังไม่มีรายชื่อนักเรียนในห้อง ${escapeHtml(currentClassroom)}</p>
+              <p class="text-xs mt-1">กดปุ่ม "เพิ่มนักเรียน" หรือ "นำเข้าจาก Google Sheets" เพื่อเริ่มต้น</p>
+            </td>
+          </tr>
+        `;
+      } else {
+        tbody.innerHTML = filteredStudents.map(stu => {
+          const scores = stu.scores || {};
+          let sumScore = 0;
+          roomCols.forEach(c => {
+            const val = parseFloat(scores[c.id]);
+            if (!isNaN(val)) sumScore += val;
+          });
+          const percent = totalMaxScore > 0 ? (sumScore / totalMaxScore) * 100 : 0;
+          const gradeObj = calculateThaiGrade(percent);
+
+          return `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="py-2.5 px-3 text-center font-medium text-slate-500 sticky left-0 bg-white">${stu.student_no}</td>
+              <td class="py-2.5 px-3 text-slate-600 font-mono text-xs">${escapeHtml(stu.student_code || '-')}</td>
+              <td class="py-2.5 px-4 font-medium text-slate-800">${escapeHtml(stu.full_name)}</td>
+              ${roomCols.map(col => {
+                const rawVal = scores[col.id];
+                const displayVal = (rawVal !== undefined && rawVal !== null && rawVal !== '') ? rawVal : '';
+                const isOver = displayVal !== '' && Number(displayVal) > Number(col.max_score);
+                return `
+                  <td class="py-1.5 px-1.5 text-center">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="${col.max_score}"
+                      value="${displayVal}"
+                      data-student-id="${stu.id}"
+                      data-col-id="${col.id}"
+                      data-max="${col.max_score}"
+                      onchange="handleScoreChange(this)"
+                      onfocus="this.select()"
+                      placeholder="-"
+                      class="w-16 text-center py-1.5 px-1 rounded-lg border text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                        isOver
+                          ? 'border-rose-400 bg-rose-50 text-rose-700'
+                          : 'border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white text-slate-800'
+                      }"
+                    />
+                  </td>
+                `;
+              }).join('')}
+              <td class="py-2.5 px-3 text-center font-bold text-indigo-700 bg-indigo-50/30">${formatNum(sumScore)}</td>
+              <td class="py-2.5 px-3 text-center text-xs font-medium text-slate-600 bg-indigo-50/30">${percent.toFixed(1)}%</td>
+              <td class="py-2.5 px-3 text-center bg-indigo-50/30">
+                <span class="inline-block px-2 py-0.5 rounded-full text-xs font-bold ${gradeObj.color}">${gradeObj.grade}</span>
+              </td>
+              <td class="py-2.5 px-2 text-center">
+                <div class="inline-flex items-center gap-1">
+                  <button onclick="openStudentModal('${stu.id}')" title="แก้ไขข้อมูลนักเรียน" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                  </button>
+                  <button onclick="confirmDeleteStudent('${stu.id}', '${escapeHtml(stu.full_name)}')" title="ลบนักเรียน" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Update Summary Cards (computed on all students in current room)
+      updateSummaryStats(roomStudents, roomCols, totalMaxScore);
+    }
+
+    function updateSummaryStats(roomStudents, roomCols, totalMaxScore) {
+      const count = roomStudents.length;
+      let totalScoresSum = 0;
+      let passCount = 0;
+
+      roomStudents.forEach(stu => {
+        const scores = stu.scores || {};
+        let stuSum = 0;
+        roomCols.forEach(c => {
+          const val = parseFloat(scores[c.id]);
+          if (!isNaN(val)) stuSum += val;
+        });
+        totalScoresSum += stuSum;
+        const pct = totalMaxScore > 0 ? (stuSum / totalMaxScore) * 100 : 0;
+        if (pct >= 50) passCount++;
+      });
+
+      const avg = count > 0 ? totalScoresSum / count : 0;
+      const avgPct = totalMaxScore > 0 ? (avg / totalMaxScore) * 100 : 0;
+
+      document.getElementById('statTotalStudents').textContent = count;
+      document.getElementById('statMaxScore').textContent = formatNum(totalMaxScore);
+      document.getElementById('statAvgScore').textContent = avg.toFixed(1);
+      document.getElementById('statAvgPercent').textContent = `${avgPct.toFixed(1)}%`;
+      document.getElementById('statPassCount').textContent = passCount;
+      document.getElementById('statFailCount').textContent = `ไม่ผ่าน ${count - passCount}`;
+    }
+
+    // =========================================================================
+    // 5. INLINE SCORE EDITING (AUTO-SAVE)
+    // =========================================================================
+    async function handleScoreChange(inputEl) {
+      const stuId = inputEl.dataset.studentId;
+      const colId = inputEl.dataset.colId;
+      const maxScore = parseFloat(inputEl.dataset.max);
+      let rawVal = inputEl.value.trim();
+
+      const student = allStudents.find(s => s.id === stuId);
+      if (!student) return;
+
+      if (!student.scores) student.scores = {};
+
+      if (rawVal === '') {
+        delete student.scores[colId];
+      } else {
+        let numVal = parseFloat(rawVal);
+        if (isNaN(numVal) || numVal < 0) numVal = 0;
+        if (numVal > maxScore) {
+          showToast(`คะแนนเกินคะแนนเต็ม (${maxScore}) ระบบปรับเป็น ${maxScore} ให้อัตโนมัติ`, 'info');
+          numVal = maxScore;
+        }
+        student.scores[colId] = numVal;
+      }
+
+      // Immediately re-render totals and grades
+      renderTable();
+
+      // Persist to Supabase or LocalStorage
+      setLastSavedText('กำลังบันทึก...');
+      try {
+        if (isSupabaseConnected && supabaseClient) {
+          const { error } = await supabaseClient
+            .from('students')
+            .update({ scores: student.scores, updated_at: new Date().toISOString() })
+            .eq('id', stuId);
+          if (error) throw error;
+          setLastSavedText('บันทึกลง Supabase แล้วเมื่อ ' + new Date().toLocaleTimeString('th-TH'));
+        } else {
+          saveLocalState();
+          setLastSavedText('บันทึกในเครื่องแล้วเมื่อ ' + new Date().toLocaleTimeString('th-TH'));
+        }
+      } catch (err) {
+        console.error('Score save error:', err);
+        showToast('บันทึกคะแนนไม่สำเร็จ: ' + err.message, 'error');
+        setLastSavedText('เกิดข้อผิดพลาดในการบันทึก');
+      }
+    }
+
+    // =========================================================================
+    // 6. CRUD: STUDENTS
+    // =========================================================================
+    function openStudentModal(studentId = null) {
+      const titleEl = document.getElementById('studentModalTitle');
+      const idInput = document.getElementById('editStudentId');
+      const noInput = document.getElementById('studentNoInput');
+      const codeInput = document.getElementById('studentCodeInput');
+      const nameInput = document.getElementById('studentNameInput');
+
+      if (studentId) {
+        const stu = allStudents.find(s => s.id === studentId);
+        if (!stu) return;
+        titleEl.textContent = 'แก้ไขข้อมูลนักเรียน';
+        idInput.value = stu.id;
+        noInput.value = stu.student_no;
+        codeInput.value = stu.student_code || '';
+        nameInput.value = stu.full_name;
+      } else {
+        const roomStus = allStudents.filter(s => s.classroom === currentClassroom);
+        const nextNo = roomStus.length > 0 ? Math.max(...roomStus.map(s => Number(s.student_no) || 0)) + 1 : 1;
+        titleEl.textContent = `เพิ่มนักเรียน (${currentClassroom})`;
+        idInput.value = '';
+        noInput.value = nextNo;
+        codeInput.value = '';
+        nameInput.value = '';
+      }
+      openModal('studentModal');
+      setTimeout(() => nameInput.focus(), 100);
+    }
+
+    async function saveStudent() {
+      const id = document.getElementById('editStudentId').value;
+      const student_no = parseInt(document.getElementById('studentNoInput').value, 10) || 1;
+      const student_code = document.getElementById('studentCodeInput').value.trim();
+      const full_name = document.getElementById('studentNameInput').value.trim();
+
+      if (!full_name) {
+        showToast('กรุณากรอกชื่อ-นามสกุลนักเรียน', 'error');
+        return;
+      }
+
+      try {
+        if (id) {
+          // Update existing
+          const stu = allStudents.find(s => s.id === id);
+          if (stu) {
+            stu.student_no = student_no;
+            stu.student_code = student_code;
+            stu.full_name = full_name;
+          }
+          if (isSupabaseConnected && supabaseClient) {
+            const { error } = await supabaseClient
+              .from('students')
+              .update({ student_no, student_code, full_name, updated_at: new Date().toISOString() })
+              .eq('id', id);
+            if (error) throw error;
+          } else {
+            saveLocalState();
+          }
+          showToast('อัปเดตข้อมูลนักเรียนเรียบร้อย', 'success');
+        } else {
+          // Insert new
+          const newStudent = {
+            id: generateId('stu'),
+            classroom: currentClassroom,
+            student_no,
+            student_code,
+            full_name,
+            scores: {}
+          };
+          allStudents.push(newStudent);
+          if (isSupabaseConnected && supabaseClient) {
+            const { error } = await supabaseClient.from('students').insert(newStudent);
+            if (error) throw error;
+          } else {
+            saveLocalState();
+          }
+          showToast('เพิ่มนักเรียนเรียบร้อย', 'success');
+        }
+
+        closeModal('studentModal');
+        renderTable();
+      } catch (err) {
+        console.error('Save student error:', err);
+        showToast('บันทึกข้อมูลนักเรียนไม่สำเร็จ: ' + err.message, 'error');
+      }
+    }
+
+    function confirmDeleteStudent(stuId, stuName) {
+      openConfirmModal(
+        'ยืนยันลบรายชื่อนักเรียน',
+        `ต้องการลบ "${stuName}" และคะแนนทั้งหมดของนักเรียนคนนี้หรือไม่?`,
+        async () => {
+          try {
+            allStudents = allStudents.filter(s => s.id !== stuId);
+            if (isSupabaseConnected && supabaseClient) {
+              const { error } = await supabaseClient.from('students').delete().eq('id', stuId);
+              if (error) throw error;
+            } else {
+              saveLocalState();
+            }
+            renderTable();
+            showToast('ลบรายชื่อนักเรียนเรียบร้อย', 'success');
+          } catch (err) {
+            showToast('ลบข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+          }
+        }
+      );
+    }
+
+    // =========================================================================
+    // 7. CRUD: SCORE COLUMNS
+    // =========================================================================
+    function openColumnModal(colId = null) {
+      const titleEl = document.getElementById('columnModalTitle');
+      const idInput = document.getElementById('editColumnId');
+      const nameInput = document.getElementById('columnTitleInput');
+      const maxInput = document.getElementById('columnMaxInput');
+      const delBtn = document.getElementById('deleteColBtn');
+
+      if (colId) {
+        const col = allColumns.find(c => c.id === colId);
+        if (!col) return;
+        titleEl.textContent = 'แก้ไขช่องคะแนนเก็บ';
+        idInput.value = col.id;
+        nameInput.value = col.title;
+        maxInput.value = col.max_score;
+        delBtn.classList.remove('hidden');
+      } else {
+        titleEl.textContent = `เพิ่มช่องคะแนนเก็บ (${currentClassroom})`;
+        idInput.value = '';
+        nameInput.value = '';
+        maxInput.value = 10;
+        delBtn.classList.add('hidden');
+      }
+      openModal('columnModal');
+      setTimeout(() => nameInput.focus(), 100);
+    }
+
+    async function saveColumn() {
+      const id = document.getElementById('editColumnId').value;
+      const title = document.getElementById('columnTitleInput').value.trim();
+      const max_score = parseFloat(document.getElementById('columnMaxInput').value);
+
+      if (!title || isNaN(max_score) || max_score <= 0) {
+        showToast('กรุณากรอกชื่อช่องคะแนนและคะแนนเต็มที่ถูกต้อง', 'error');
+        return;
+      }
+
+      try {
+        if (id) {
+          const col = allColumns.find(c => c.id === id);
+          if (col) {
+            col.title = title;
+            col.max_score = max_score;
+          }
+          if (isSupabaseConnected && supabaseClient) {
+            const { error } = await supabaseClient
+              .from('score_columns')
+              .update({ title, max_score })
+              .eq('id', id);
+            if (error) throw error;
+          } else {
+            saveLocalState();
+          }
+          showToast('อัปเดตช่องคะแนนเรียบร้อย', 'success');
+        } else {
+          const roomCols = allColumns.filter(c => c.classroom === currentClassroom);
+          const sort_order = roomCols.length + 1;
+          const newCol = {
+            id: generateId('col'),
+            classroom: currentClassroom,
+            title,
+            max_score,
+            sort_order
+          };
+          allColumns.push(newCol);
+          if (isSupabaseConnected && supabaseClient) {
+            const { error } = await supabaseClient.from('score_columns').insert(newCol);
+            if (error) throw error;
+          } else {
+            saveLocalState();
+          }
+          showToast('เพิ่มช่องคะแนนเรียบร้อย', 'success');
+        }
+
+        closeModal('columnModal');
+        renderTable();
+      } catch (err) {
+        showToast('บันทึกช่องคะแนนไม่สำเร็จ: ' + err.message, 'error');
+      }
+    }
+
+    function confirmDeleteColumn() {
+      const colId = document.getElementById('editColumnId').value;
+      const col = allColumns.find(c => c.id === colId);
+      if (!col) return;
+
+      closeModal('columnModal');
+      openConfirmModal(
+        'ยืนยันลบช่องคะแนน',
+        `ต้องการลบช่อง "${col.title}" ออกจากตารางหรือไม่?`,
+        async () => {
+          try {
+            allColumns = allColumns.filter(c => c.id !== colId);
+            if (isSupabaseConnected && supabaseClient) {
+              const { error } = await supabaseClient.from('score_columns').delete().eq('id', colId);
+              if (error) throw error;
+            } else {
+              saveLocalState();
+            }
+            renderTable();
+            showToast('ลบช่องคะแนนเรียบร้อย', 'success');
+          } catch (err) {
+            showToast('ลบช่องคะแนนไม่สำเร็จ: ' + err.message, 'error');
+          }
+        }
+      );
+    }
+
+    // =========================================================================
+    // 8. CLASSROOM MANAGEMENT
+    // =========================================================================
+    function openAddClassroomModal() {
+      document.getElementById('newClassroomInput').value = '';
+      openModal('classroomModal');
+      setTimeout(() => document.getElementById('newClassroomInput').focus(), 100);
+    }
+
+    function addClassroom() {
+      const name = document.getElementById('newClassroomInput').value.trim();
+      if (!name) {
+        showToast('กรุณากรอกชื่อห้องเรียนหรือรายวิชา', 'error');
+        return;
+      }
+      if (!classrooms.includes(name)) {
+        classrooms.push(name);
+      }
+      currentClassroom = name;
+      localStorage.setItem(STORAGE_KEYS.LOCAL_ROOMS, JSON.stringify(classrooms));
+      closeModal('classroomModal');
+      renderClassrooms();
+      renderTable();
+      showToast(`สร้างห้อง "${name}" เรียบร้อย`, 'success');
+    }
+
+    // =========================================================================
+    // 9. SUPABASE SETTINGS MODAL
+    // =========================================================================
+    function openSupabaseModal() {
+      document.getElementById('sbUrlInput').value = localStorage.getItem(STORAGE_KEYS.SB_URL) || DEFAULT_SUPABASE_URL;
+      document.getElementById('sbKeyInput').value = localStorage.getItem(STORAGE_KEYS.SB_KEY) || DEFAULT_SUPABASE_ANON_KEY;
+      openModal('supabaseModal');
+    }
+
+    async function saveSupabaseConfig() {
+      const url = document.getElementById('sbUrlInput').value.trim();
+      const key = document.getElementById('sbKeyInput').value.trim();
+
+      if (!url || !key) {
+        showToast('กรุณากรอกทั้ง Project URL และ Anon Key', 'error');
+        return;
+      }
+
+      localStorage.setItem(STORAGE_KEYS.SB_URL, url);
+      localStorage.setItem(STORAGE_KEYS.SB_KEY, key);
+
+      initSupabaseFromStorage();
+      closeModal('supabaseModal');
+      showToast('กำลังเชื่อมต่อฐานข้อมูล Supabase...', 'info');
+      await loadData();
+    }
+
+    async function disconnectSupabase() {
+      localStorage.removeItem(STORAGE_KEYS.SB_URL);
+      localStorage.removeItem(STORAGE_KEYS.SB_KEY);
+      supabaseClient = null;
+      isSupabaseConnected = false;
+      updateConnectionUI(false);
+      closeModal('supabaseModal');
+      await loadData();
+      showToast('สลับกลับเป็นโหมดจำลองในเครื่องแล้ว', 'info');
+    }
+
+    function copySQLScript() {
+      const sqlText = document.getElementById('sqlCodeBlock').innerText;
+      const tempTextArea = document.createElement('textarea');
+      tempTextArea.value = sqlText;
+      tempTextArea.style.position = 'fixed';
+      tempTextArea.style.opacity = '0';
+      document.body.appendChild(tempTextArea);
+      tempTextArea.select();
+      try {
+        document.execCommand('copy');
+        showToast('คัดลอกโค้ด SQL แล้ว! นำไปวางใน Supabase SQL Editor ได้เลย', 'success');
+      } catch (err) {
+        showToast('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาลากคลุมแล้วกด Ctrl+C', 'error');
+      }
+      document.body.removeChild(tempTextArea);
+    }
+
+    // =========================================================================
+    // 10. IMPORT FROM GOOGLE SHEETS (TSV / CSV) & EXPORT CSV
+    // =========================================================================
+    function openImportModal() {
+      document.getElementById('importTargetRoom').textContent = currentClassroom;
+      document.getElementById('importTextarea').value = '';
+      document.getElementById('importReplaceCheckbox').checked = false;
+      openModal('importModal');
+    }
+
+    function handleCSVFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('importTextarea').value = e.target.result;
+        showToast(`โหลดไฟล์ ${file.name} แล้ว กดปุ่ม "นำเข้าข้อมูลทันที"`, 'info');
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    async function processImportData() {
+      const raw = document.getElementById('importTextarea').value.trim();
+      const replaceExisting = document.getElementById('importReplaceCheckbox').checked;
+
+      if (!raw) {
+        showToast('กรุณาวางข้อมูลจาก Google Sheets หรือเลือกไฟล์ CSV ก่อน', 'error');
+        return;
+      }
+
+      // Detect delimiter: Tab (from Google Sheets copy-paste) or Comma (from CSV)
+      const lines = raw.split(/\r?\n/).filter(l => l.trim() !== '');
+      if (lines.length < 2) {
+        showToast('ต้องมีอย่างน้อย 2 แถว (แถวหัวตาราง 1 แถว + ข้อมูลนักเรียนอย่างน้อย 1 แถว)', 'error');
+        return;
+      }
+
+      const delimiter = lines[0].includes('\t') ? '\t' : ',';
+      const rows = lines.map(line => parseDelimitedLine(line, delimiter));
+      const headers = rows[0].map(h => h.trim());
+
+      // Identify standard columns vs score columns
+      // Assume first 1-3 columns are No / Code / Name depending on header text
+      let noIdx = -1, codeIdx = -1, nameIdx = -1;
+      const scoreHeaderIndices = [];
+
+      headers.forEach((h, idx) => {
+        const lower = h.toLowerCase();
+        if (noIdx === -1 && (lower.includes('เลขที่') || lower === 'no' || lower === 'no.' || lower === '#')) {
+          noIdx = idx;
+        } else if (codeIdx === -1 && (lower.includes('รหัส') || lower.includes('id') || lower.includes('code'))) {
+          codeIdx = idx;
+        } else if (nameIdx === -1 && (lower.includes('ชื่อ') || lower.includes('name') || lower.includes('นักเรียน'))) {
+          nameIdx = idx;
+        } else if (lower.includes('รวม') || lower.includes('total') || lower.includes('เกรด') || lower.includes('grade') || lower.includes('ร้อยละ') || lower === '%') {
+          // Skip auto-calculated summary columns from Google Sheets
+        } else if (h !== '') {
+          scoreHeaderIndices.push({ idx, title: h });
+        }
+      });
+
+      // Fallback if headers weren't standard Thai/English keywords
+      if (nameIdx === -1) {
+        if (headers.length >= 3) {
+          noIdx = 0; codeIdx = 1; nameIdx = 2;
+        } else {
+          nameIdx = 0;
+        }
+      }
+
+      try {
+        if (replaceExisting) {
+          if (isSupabaseConnected && supabaseClient) {
+            await supabaseClient.from('students').delete().eq('classroom', currentClassroom);
+            await supabaseClient.from('score_columns').delete().eq('classroom', currentClassroom);
+          }
+          allStudents = allStudents.filter(s => s.classroom !== currentClassroom);
+          allColumns = allColumns.filter(c => c.classroom !== currentClassroom);
+        }
+
+        // Create/Match Score Columns
+        const existingRoomCols = allColumns.filter(c => c.classroom === currentClassroom);
+        const newColsToInsert = [];
+        const colMapping = {}; // headerIdx -> colId
+
+        scoreHeaderIndices.forEach((sh, i) => {
+          // Try extracting max score if header is like "ใบงาน 1 (10)"
+          let title = sh.title;
+          let max_score = 10;
+          const match = title.match(/\((\d+(?:\.\d+)?)\)/);
+          if (match) {
+            max_score = parseFloat(match[1]);
+            title = title.replace(match[0], '').trim();
+          }
+
+          let foundCol = existingRoomCols.find(c => c.title === title);
+          if (!foundCol) {
+            foundCol = {
+              id: generateId('col') + '_' + i,
+              classroom: currentClassroom,
+              title: title || `ช่องที่ ${i + 1}`,
+              max_score,
+              sort_order: existingRoomCols.length + newColsToInsert.length + 1
+            };
+            allColumns.push(foundCol);
+            newColsToInsert.push(foundCol);
+          }
+          colMapping[sh.idx] = foundCol.id;
+        });
+
+        // Parse Student Rows
+        const newStudentsToInsert = [];
+        const baseNo = allStudents.filter(s => s.classroom === currentClassroom).length;
+
+        for (let r = 1; r < rows.length; r++) {
+          const row = rows[r];
+          const fullName = (row[nameIdx] || '').trim();
+          if (!fullName) continue;
+
+          const stuNo = noIdx !== -1 && !isNaN(parseInt(row[noIdx], 10))
+            ? parseInt(row[noIdx], 10)
+            : baseNo + newStudentsToInsert.length + 1;
+
+          const stuCode = codeIdx !== -1 ? (row[codeIdx] || '').trim() : '';
+          const scores = {};
+
+          scoreHeaderIndices.forEach(sh => {
+            const valStr = (row[sh.idx] || '').trim();
+            const num = parseFloat(valStr);
+            if (!isNaN(num)) {
+              scores[colMapping[sh.idx]] = num;
+            }
+          });
+
+          const newStu = {
+            id: generateId('stu') + '_' + r,
+            classroom: currentClassroom,
+            student_no: stuNo,
+            student_code: stuCode,
+            full_name: fullName,
+            scores
+          };
+          allStudents.push(newStu);
+          newStudentsToInsert.push(newStu);
+        }
+
+        if (isSupabaseConnected && supabaseClient) {
+          if (newColsToInsert.length > 0) {
+            const { error: colErr } = await supabaseClient.from('score_columns').insert(newColsToInsert);
+            if (colErr) throw colErr;
+          }
+          if (newStudentsToInsert.length > 0) {
+            const { error: stuErr } = await supabaseClient.from('students').insert(newStudentsToInsert);
+            if (stuErr) throw stuErr;
+          }
+        } else {
+          saveLocalState();
+        }
+
+        closeModal('importModal');
+        renderTable();
+        showToast(`นำเข้าสำเร็จ! เพิ่มนักเรียน ${newStudentsToInsert.length} คน และช่องคะแนน ${newColsToInsert.length} ช่อง`, 'success');
+      } catch (err) {
+        console.error('Import error:', err);
+        showToast('เกิดข้อผิดพลาดในการนำเข้า: ' + err.message, 'error');
+      }
+    }
+
+    function parseDelimitedLine(line, delimiter) {
+      if (delimiter === '\t') return line.split('\t');
+      // Simple CSV parser supporting quoted strings
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          result.push(current);
+          current = '';
+        } else {
+          current += ch;
+        }
+      }
+      result.push(current);
+      return result;
+    }
+
+    function exportToCSV() {
+      const roomCols = allColumns
+        .filter(c => c.classroom === currentClassroom)
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+      const roomStudents = allStudents
+        .filter(s => s.classroom === currentClassroom)
+        .sort((a, b) => (a.student_no || 0) - (b.student_no || 0));
+
+      const totalMax = roomCols.reduce((sum, c) => sum + Number(c.max_score || 0), 0);
+      const headers = ['เลขที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล', ...roomCols.map(c => `${c.title} (${c.max_score})`), `รวม (${totalMax})`, 'ร้อยละ', 'เกรด'];
+
+      const csvRows = [headers.map(csvEscape).join(',')];
+
+      roomStudents.forEach(stu => {
+        const scores = stu.scores || {};
+        let sum = 0;
+        const scoreVals = roomCols.map(c => {
+          const v = scores[c.id];
+          if (v !== undefined && v !== null && v !== '') {
+            sum += parseFloat(v) || 0;
+            return v;
+          }
+          return '';
+        });
+        const pct = totalMax > 0 ? (sum / totalMax) * 100 : 0;
+        const grade = calculateThaiGrade(pct).grade;
+
+        csvRows.push([
+          stu.student_no,
+          stu.student_code || '',
+          stu.full_name,
+          ...scoreVals,
+          formatNum(sum),
+          pct.toFixed(1) + '%',
+          grade
+        ].map(csvEscape).join(','));
+      });
+
+      // Add UTF-8 BOM for proper Thai rendering in Excel
+      const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `คะแนนเก็บ_${currentClassroom}_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('ส่งออกไฟล์ CSV เรียบร้อยแล้ว', 'success');
+    }
+
+    function csvEscape(val) {
+      const str = String(val ?? '');
+      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    }
+
+    // =========================================================================
+    // 11. UI HELPERS (MODALS, TOASTS, UTILS)
+    // =========================================================================
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+      }
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      pendingConfirmCallback = onConfirm;
+      const okBtn = document.getElementById('confirmOkBtn');
+      okBtn.onclick = async () => {
+        closeModal('confirmModal');
+        if (pendingConfirmCallback) await pendingConfirmCallback();
+      };
+      openModal('confirmModal');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    function setLastSavedText(text) {
+      const el = document.getElementById('lastSavedText');
+      if (el) el.textContent = text;
+    }
+
+    function formatNum(num) {
+      return Number.isInteger(num) ? num : Number(num.toFixed(2));
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>
